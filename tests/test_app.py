@@ -79,16 +79,22 @@ class AppScaffoldTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(response["tools"]), 8)
 
-    def test_root_serves_frontend_assets(self):
-        status, content_type, body = self.request_raw("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertIn("text/html", content_type)
-        self.assertIn(b"Alcovia tool tester", body)
-
-        status, content_type, body = self.request_raw("GET", "/static/app.js")
-        self.assertEqual(status, 200)
-        self.assertIn("javascript", content_type)
-        self.assertIn(b"fetch", body)
+    def test_frontend_routes_return_not_found(self):
+        for path in ("/", "/static/styles.css", "/static/app.js"):
+            with self.subTest(path=path):
+                status, content_type, body = self.request_raw("GET", path)
+                self.assertEqual(status, 404)
+                self.assertIn("application/json", content_type)
+                self.assertEqual(
+                    json.loads(body),
+                    {
+                        "ok": False,
+                        "error": {
+                            "code": "not_found",
+                            "message": "Endpoint not found.",
+                        },
+                    },
+                )
 
     def test_tool_route_rejects_malformed_envelope(self):
         status, response = self.request(

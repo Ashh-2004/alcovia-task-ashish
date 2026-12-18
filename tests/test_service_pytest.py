@@ -87,18 +87,21 @@ def test_tool_catalog_has_all_contract_fields_and_model_guidance(api):
 
 
 @pytest.mark.parametrize(
-    ("path", "expected_type", "expected_marker"),
+    "path",
     [
-        ("/", "text/html", b"Alcovia tool tester"),
-        ("/static/styles.css", "text/css", b":root"),
-        ("/static/app.js", "javascript", b"fetch"),
+        "/",
+        "/static/styles.css",
+        "/static/app.js",
     ],
 )
-def test_frontend_routes_serve_assets(api, path, expected_type, expected_marker):
+def test_frontend_routes_return_not_found(api, path):
     status, response = api("GET", path)
-    assert status == 200
-    assert expected_type in api.last_content_type
-    assert expected_marker in response
+    assert status == 404
+    assert "application/json" in api.last_content_type
+    assert response == {
+        "ok": False,
+        "error": {"code": "not_found", "message": "Endpoint not found."},
+    }
 
 
 @pytest.mark.parametrize("path", ["/missing", "/tools/not_a_tool"])

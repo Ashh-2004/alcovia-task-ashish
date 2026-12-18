@@ -11,7 +11,6 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
-STATIC_DIR = ROOT / "static"
 ACTION_LOG_PATH = ROOT / "actions_log.jsonl"
 ROLES = {"teen", "parent", "coach"}
 HOST = "127.0.0.1"
@@ -742,16 +741,6 @@ class ToolRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        assets = {
-            "/": ("index.html", "text/html; charset=utf-8"),
-            "/static/styles.css": ("styles.css", "text/css; charset=utf-8"),
-            "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
-        }
-        if path in assets:
-            filename, content_type = assets[path]
-            body = (STATIC_DIR / filename).read_bytes()
-            self.send_bytes(200, body, content_type)
-            return
         if path == "/tools":
             self.send_json(200, {"tools": TOOLS})
             return
