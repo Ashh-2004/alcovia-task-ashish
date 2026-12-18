@@ -435,8 +435,6 @@ def validate_reschedule(session_id, new_datetime, caller_id, role):
         None,
     )
     if session is None:
-        if role == "coach":
-            return None, (404, error_response("not_found", "Session not found."))
         return None, (403, error_response("forbidden", "You cannot access this session."))
 
     _, error = authorize(caller_id, role, session["student_id"])

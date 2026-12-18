@@ -33,10 +33,12 @@ identity; the service assumes a trusted caller supplies them. Roles are `teen`,
 `POST /reset` reloads source data and clears `actions_log.jsonl`.
 Errors use `forbidden` (not allowed), `not_found` (nonexistent record),
 `invalid_request` (missing, malformed, or disallowed input), and
-`needs_clarification` (ambiguous request). To prevent ID enumeration, teens and
-parents receive `forbidden` for both unknown and inaccessible `student_id` and
-`session_id` lookups; coaches receive `not_found` only for nonexistent IDs and
-`forbidden` for unassigned students.
+`needs_clarification` (ambiguous request). To prevent ID enumeration, all
+callers (including coaches) receive `forbidden` for both unknown and
+inaccessible `session_id` lookups; for `student_id` lookups, teens and parents
+receive `forbidden` for both unknown and inaccessible IDs, while coaches receive
+`not_found` for nonexistent `student_id`s and `forbidden` for unassigned
+students.
 
 ## Data findings
 

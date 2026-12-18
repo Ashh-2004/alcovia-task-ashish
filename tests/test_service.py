@@ -113,8 +113,8 @@ def test_privacy_sweep_all_unauthorized_student_access():
 
 
 def test_privacy_sweep_reschedule_and_internal_faqs():
-    # Teens and parents cannot reschedule other students' sessions or enumerate unknown IDs
-    for caller_id, role in [("ST001", "teen"), ("P001", "parent")]:
+    # All callers (including coaches) cannot reschedule unassigned sessions or enumerate unknown session IDs
+    for caller_id, role in [("ST001", "teen"), ("P001", "parent"), ("C01", "coach")]:
         code, body = app.handle_tool(
             "reschedule_session",
             caller_id,
@@ -132,16 +132,6 @@ def test_privacy_sweep_reschedule_and_internal_faqs():
         )
         assert code_missing == 403
         assert body_missing["error"]["code"] == "forbidden"
-
-    # Coaches get 404 for nonexistent session IDs, 403 for unassigned students
-    code_coach_missing, body_coach_missing = app.handle_tool(
-        "reschedule_session",
-        "C01",
-        "coach",
-        {"session_id": "S999", "new_datetime": "2026-12-28T17:30:00+05:30"},
-    )
-    assert code_coach_missing == 404
-    assert body_coach_missing["error"]["code"] == "not_found"
 
     # Internal FAQs are hidden from teens and parents
     internal_faqs = [f for f in app.STATE["faqs"] if f["audience"] == "internal"]
