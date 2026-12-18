@@ -1,3 +1,4 @@
+import urllib.error
 import json, os, urllib.request
 
 BASE = os.environ.get("BASE", "http://localhost:8502")
@@ -7,7 +8,10 @@ def call(tool, caller, role, **args):
     req = urllib.request.Request(f"{BASE}/tools/{tool}", method="POST",
         data=json.dumps({"caller_id": caller, "role": role, "args": args}).encode(),
         headers={"Content-Type": "application/json"})
-    return json.loads(urllib.request.urlopen(req).read())
+    try:
+        response = urllib.request.urlopen(req)
+    except urllib.error.HTTPError as error:
+        response = error
 
 DATA = os.path.join(os.path.dirname(__file__), "..", "data")
 students = json.load(open(f"{DATA}/students.json"))

@@ -11,7 +11,6 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
-STATIC_DIR = ROOT / "static"
 ACTION_LOG_PATH = ROOT / "actions_log.jsonl"
 ROLES = {"teen", "parent", "coach"}
 HOST = "127.0.0.1"
@@ -426,6 +425,10 @@ def next_id(records, field, prefix):
 
 
 def validate_reschedule(session_id, new_datetime, caller_id, role):
+    accessible_students, error = authorize(caller_id, role)
+    if error:
+        return None, error
+
     session_id = normalize_id(session_id)
     session = next(
         (item for item in STATE["sessions"] if item["session_id"] == session_id),
@@ -434,9 +437,9 @@ def validate_reschedule(session_id, new_datetime, caller_id, role):
     if session is None:
         return None, (404, error_response("not_found", "Session not found."))
 
-    _, error = authorize(caller_id, role, session["student_id"])
-    if error:
-        return None, error
+    accessible_ids = {student["student_id"] for student in accessible_students}
+    if session["student_id"] not in accessible_ids:
+        return None, (404, error_response("not_found", "Session not found."))
 
     now = datetime.fromisoformat(STATE["meta"]["now"]).astimezone(IST)
     start = datetime.fromisoformat(session["start"]).astimezone(IST)
@@ -741,16 +744,6 @@ class ToolRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        assets = {
-            "/": ("index.html", "text/html; charset=utf-8"),
-            "/static/styles.css": ("styles.css", "text/css; charset=utf-8"),
-            "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
-        }
-        if path in assets:
-            filename, content_type = assets[path]
-            body = (STATIC_DIR / filename).read_bytes()
-            self.send_bytes(200, body, content_type)
-            return
         if path == "/tools":
             self.send_json(200, {"tools": TOOLS})
             return

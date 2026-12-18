@@ -4,9 +4,12 @@ Python 3, standard library only.
 
 ## Run and test
 
-Start with `python app.py`, then open `http://127.0.0.1:8502` for the local
-test console. The API listens on the same address. Run tests with
-`python -m pytest -q`.
+No dependencies beyond Python 3's standard library are required.
+
+1. Start the API server (single command):
+   `python app.py` (listens on `http://127.0.0.1:8502`, or set `PORT` to override)
+2. Run the unit & integration test suite (single command, no running server needed):
+   `python -m pytest tests/test_app.py tests/test_service_pytest.py -q`
 
 The service implements `GET /tools`, `POST /tools/<tool_name>`, and
 `POST /reset`. Action calls are logged to `actions_log.jsonl`; reset reloads

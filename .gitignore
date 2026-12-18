@@ -1,4 +1,5 @@
 .agent/
 __pycache__/
+.pytest_cache/
 *.py[cod]
 actions_log.jsonl

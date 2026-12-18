@@ -39,14 +39,6 @@ class AppScaffoldTests(unittest.TestCase):
         connection.close()
         return result
 
-    def request_raw(self, method, path):
-        connection = http.client.HTTPConnection(self.address, self.port)
-        connection.request(method, path)
-        response = connection.getresponse()
-        result = response.status, response.getheader("Content-Type"), response.read()
-        connection.close()
-        return result
-
     def setUp(self):
         self.original_state = copy.deepcopy(app.STATE)
 
@@ -78,17 +70,6 @@ class AppScaffoldTests(unittest.TestCase):
         status, response = self.request("GET", "/tools")
         self.assertEqual(status, 200)
         self.assertEqual(len(response["tools"]), 8)
-
-    def test_root_serves_frontend_assets(self):
-        status, content_type, body = self.request_raw("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertIn("text/html", content_type)
-        self.assertIn(b"Alcovia tool tester", body)
-
-        status, content_type, body = self.request_raw("GET", "/static/app.js")
-        self.assertEqual(status, 200)
-        self.assertIn("javascript", content_type)
-        self.assertIn(b"fetch", body)
 
     def test_tool_route_rejects_malformed_envelope(self):
         status, response = self.request(
@@ -593,7 +574,7 @@ class AppScaffoldTests(unittest.TestCase):
             "invalid_request",
             "invalid_request",
             "not_found",
-            "forbidden",
+            "not_found",
         )
         with tempfile.TemporaryDirectory() as temporary_directory:
             action_log_path = Path(temporary_directory) / "actions_log.jsonl"
