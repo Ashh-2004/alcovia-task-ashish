@@ -39,6 +39,14 @@ class AppScaffoldTests(unittest.TestCase):
         connection.close()
         return result
 
+    def request_raw(self, method, path):
+        connection = http.client.HTTPConnection(self.address, self.port)
+        connection.request(method, path)
+        response = connection.getresponse()
+        result = response.status, response.getheader("Content-Type"), response.read()
+        connection.close()
+        return result
+
     def setUp(self):
         self.original_state = copy.deepcopy(app.STATE)
 
@@ -70,6 +78,17 @@ class AppScaffoldTests(unittest.TestCase):
         status, response = self.request("GET", "/tools")
         self.assertEqual(status, 200)
         self.assertEqual(len(response["tools"]), 8)
+
+    def test_root_serves_frontend_assets(self):
+        status, content_type, body = self.request_raw("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", content_type)
+        self.assertIn(b"Alcovia tool tester", body)
+
+        status, content_type, body = self.request_raw("GET", "/static/app.js")
+        self.assertEqual(status, 200)
+        self.assertIn("javascript", content_type)
+        self.assertIn(b"fetch", body)
 
     def test_tool_route_rejects_malformed_envelope(self):
         status, response = self.request(
@@ -598,6 +617,44 @@ class AppScaffoldTests(unittest.TestCase):
                         self.assertNotEqual(status, 200)
                         self.assertEqual(response["error"]["code"], error_code)
                 self.assertFalse(action_log_path.exists())
+
+    def test_reschedule_masks_session_existence_from_unauthorized_caller(self):
+        responses = []
+        for session_id in ("S002", "S999"):
+            status, response = self.request(
+                "POST",
+                "/tools/reschedule_session",
+                {
+                    "caller_id": "P001",
+                    "role": "parent",
+                    "args": {
+                        "session_id": session_id,
+                        "new_datetime": "2026-12-26T18:00:00+05:30",
+                    },
+                },
+            )
+            responses.append((status, response))
+
+        self.assertEqual(responses[0], responses[1])
+        self.assertEqual(responses[0][0], 404)
+        self.assertEqual(responses[0][1]["error"]["code"], "not_found")
+
+        with patch.object(app, "append_action") as append_action:
+            status, response = self.request(
+                "POST",
+                "/tools/reschedule_session",
+                {
+                    "caller_id": "P001",
+                    "role": "parent",
+                    "args": {
+                        "session_id": "S001",
+                        "new_datetime": "2026-12-24T18:00:00+05:30",
+                    },
+                },
+            )
+            append_action.assert_called_once()
+        self.assertEqual(status, 200)
+        self.assertTrue(response["ok"])
 
     def test_paused_student_can_escalate_to_coach(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

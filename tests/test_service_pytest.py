@@ -86,7 +86,22 @@ def test_tool_catalog_has_all_contract_fields_and_model_guidance(api):
             assert error_code in tool["description"]
 
 
-@pytest.mark.parametrize("path", ["/", "/missing", "/tools/not_a_tool"])
+@pytest.mark.parametrize(
+    ("path", "expected_type", "expected_marker"),
+    [
+        ("/", "text/html", b"Alcovia tool tester"),
+        ("/static/styles.css", "text/css", b":root"),
+        ("/static/app.js", "javascript", b"fetch"),
+    ],
+)
+def test_frontend_routes_serve_assets(api, path, expected_type, expected_marker):
+    status, response = api("GET", path)
+    assert status == 200
+    assert expected_type in api.last_content_type
+    assert expected_marker in response
+
+
+@pytest.mark.parametrize("path", ["/missing", "/tools/not_a_tool"])
 def test_unknown_routes_return_not_found(api, path):
     method = "POST" if path.startswith("/tools/") else "GET"
     status, response = api(method, path, body={})
@@ -508,10 +523,9 @@ def test_reschedule_rejects_invalid_session_or_time(
     assert read_actions(api.action_log_path) == []
 
 
-def test_reschedule_does_not_reveal_session_id_existence_to_other_parent(api):
-    results = []
-    for session_id in ("S002", "S999"):
-        status, response = api(
+def test_reschedule_masks_session_existence_from_unauthorized_caller(api):
+    def request(session_id):
+        return api(
             "POST",
             "/tools/reschedule_session",
             body=payload(
@@ -519,19 +533,18 @@ def test_reschedule_does_not_reveal_session_id_existence_to_other_parent(api):
                 "parent",
                 {
                     "session_id": session_id,
-                    "new_datetime": "2026-12-26T14:00:00+05:30",
+                    "new_datetime": "2026-12-26T18:00:00+05:30",
                 },
             ),
         )
-        results.append((status, response))
 
-    assert results[0] == results[1]
-    assert results[0][0] == 404
-    assert results[0][1]["error"]["code"] == "not_found"
-    assert read_actions(api.action_log_path) == []
+    real_session_response = request("S002")
+    nonexistent_session_response = request("S999")
 
+    assert real_session_response == nonexistent_session_response
+    assert real_session_response[0] == 404
+    assert real_session_response[1]["error"]["code"] == "not_found"
 
-def test_authorized_caller_gets_not_found_for_unknown_session_id(api):
     status, response = api(
         "POST",
         "/tools/reschedule_session",
@@ -539,16 +552,14 @@ def test_authorized_caller_gets_not_found_for_unknown_session_id(api):
             "P001",
             "parent",
             {
-                "session_id": "S999",
-                "new_datetime": "2026-12-26T14:00:00+05:30",
+                "session_id": "S001",
+                "new_datetime": "2026-12-24T18:00:00+05:30",
             },
         ),
     )
-    assert status == 404
-    assert response["error"] == {
-        "code": "not_found",
-        "message": "Session not found.",
-    }
+    assert status == 200
+    assert response["ok"] is True
+    assert len(read_actions(api.action_log_path)) == 1
 
 
 @pytest.mark.parametrize("status_value", ["cancelled", "completed"])
@@ -790,4 +801,3 @@ def test_action_tools_reject_unauthorized_requests_without_logging(api):
         assert status == 403
         assert response["error"]["code"] == "forbidden"
     assert read_actions(api.action_log_path) == []
-
