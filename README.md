@@ -1,44 +1,68 @@
 # Alcovia Assistant Tool Service
 
-Python 3, standard library only.
+Python 3.9+; standard library only. The supplied JSON records are synthetic and
+remain unchanged.
 
 ## Run and test
 
-No dependencies beyond Python 3's standard library are required.
+- Start the service: `python app.py` (`http://127.0.0.1:8502`; set `PORT` to override).
+- Run the offline suite: `python -m pytest tests/test_app.py tests/test_service_pytest.py -q`.
 
-1. Start the API server (single command):
-   `python app.py` (listens on `http://127.0.0.1:8502`, or set `PORT` to override)
-2. Run the unit & integration test suite (single command, no running server needed):
-   `python -m pytest tests/test_app.py tests/test_service_pytest.py -q`
+## API
 
-The service implements `GET /tools`, `POST /tools/<tool_name>`, and
-`POST /reset`. Action calls are logged to `actions_log.jsonl`; reset reloads
-the source JSON files and clears that log.
+`POST /tools/<tool_name>` accepts `{"caller_id":"P007","role":"parent","args":{...}}`
+and returns `{"ok":true,"data":{...}}` or
+`{"ok":false,"error":{"code":"...","message":"..."}}`.
+For this take-home, `caller_id` and `role` stand in for the authenticated app
+identity; the service assumes a trusted caller supplies them. Roles are `teen`,
+`parent`, and `coach`.
 
-## Data findings and decisions
+| Tool | Arguments | Purpose |
+|---|---|---|
+| `list_students` | `name` (optional) | List accessible students; partial name filter |
+| `get_roadmap` | `student_id` | Read goals and milestones |
+| `list_sessions` | `student_id`, `status` (optional) | Read sessions; status is `upcoming` or `past` |
+| `get_progress` | `student_id`, `from`/`to` (optional ISO dates) | Read inclusive date range |
+| `search_faqs` | `query` | Find relevant program FAQs |
+| `reschedule_session` | `session_id`, timezone-aware `new_datetime` | Move an allowed session |
+| `escalate_to_coach` | `student_id`, `reason`, `summary` | Log a coach task |
+| `log_feedback` | `student_id`, `text` | Log feedback or a complaint |
 
-- Data is normalized on load and reset: IDs are stripped/uppercased, names are
-  trimmed/title-cased, slash dates are day-first, timestamps are converted to
-  Asia/Kolkata, and duplicate session S057 is kept once. L010's lowercase
-  `st003` therefore belongs to ST003. L006/L023/L042 use DD/MM/YYYY; this is
-  day-first because L006 cannot be month-first and the other logs are
-  October-December 2026.
-- S007/S008 use UTC timestamps and are displayed in +05:30. S006 is stored as
-  scheduled despite being in the past, so temporal classification uses
-  `meta.json`'s `now` rather than the stored status. Progress bounds are
-  inclusive and entries sort earliest first.
-- Duplicate FAQ questions are resolved using newest `updated_at` (F017 over
-  F002; F018 over F003). Internal FAQs are visible only to coaches. Search
-  requires a meaningful keyword match; it returns no results rather than
-  guessing. Session responses never include `internal_note`, including the
-  prompt-injection text in S010 or sensitive note in S012.
-- Teens may act on and reschedule their own sessions. Parents may access
-  linked students and coaches their assigned students, with both sides of each
-  relationship checked. Unknown student IDs for parents/teens return
-  `forbidden`, like inaccessible IDs; coaches receive `not_found` only when an
-  ID does not exist.
-- ST015 has no roadmap, so `get_roadmap` returns `not_found`. Paused student
-  ST013 may still escalate to their coach. Rescheduling requires 12 hours'
-  notice, allows at most three reschedules per student per calendar month, and
-  rejects overlaps with any non-cancelled session for the student or mentor.
-  The winter break is December 30, 2026-January 3, 2027, inclusive.
+`GET /tools` publishes model-facing descriptions and argument schemas.
+`POST /reset` (local/test use) reloads source data and clears `actions_log.jsonl`.
+Errors use `forbidden` (not allowed), `not_found` (no accessible record),
+`invalid_request` (missing, malformed, or disallowed input), and
+`needs_clarification` (ambiguous request). Student-ID lookups return
+`forbidden` for unknown or inaccessible IDs for teens/parents; coaches receive
+`not_found` only for nonexistent IDs. Reschedule requests return the same
+`not_found` response for an inaccessible session and an unknown session ID.
+
+## Data findings
+
+- On load/reset, student/session IDs and student/parent/coach references are
+  trimmed/uppercased, student names are trimmed/title-cased, timestamps convert
+  to Asia/Kolkata, and duplicate S057 is kept once. L010's `st003` belongs to
+  ST003; S007/S008 use UTC; S006 is stored as `scheduled` despite being past.
+- L006/L023/L042 use slash-formatted dates. Duplicate FAQ questions conflict:
+  F017 supersedes F002 and F018 supersedes F003. Internal FAQs are coach-only.
+- S010 contains prompt-injection text and S012 a sensitive internal note;
+  neither is returned. ST015 has no roadmap. ST013 is paused.
+
+## Assumptions and decisions
+
+- `meta.json` supplies the fixed clock for this assignment. Slash dates are
+  day-first because L006 cannot be month-first and the other logs are from
+  October-December 2026. For duplicate FAQs, newest `updated_at` is current.
+- Parent/coach access requires matching links on both sides; teens access only
+  themselves. Missing data is not inferred. Session timing is determined by
+  start versus `meta.now`, not the stored status. Progress bounds are inclusive
+  and results are sorted earliest first. FAQ search requires meaningful
+  keyword matches; it returns no results instead of guessing.
+- The winter break is inclusive (2026-12-30 through 2027-01-03). Rescheduling
+  requires 12 hours' notice, at most three changes per student per calendar
+  month, and no overlap with another non-cancelled session for that student or
+  mentor. Teens may reschedule their own sessions; paused students may escalate.
+- Request `caller_id`/`role` represent trusted authenticated app context; this
+  take-home service does not authenticate callers itself. Actions are logged
+  locally and send no messages. Reschedules update in-memory state, so a restart
+  reloads the source data; no external calendar is connected.
