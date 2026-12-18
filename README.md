@@ -1,12 +1,12 @@
 # Alcovia Assistant Tool Service
 
-Python 3.9+; standard library only. The supplied JSON records are synthetic and
-remain unchanged.
+Python 3.9+; standard library only (no runtime dependencies). The supplied JSON
+records are synthetic and remain unchanged.
 
 ## Run and test
 
 - Start the service: `python app.py` (`http://127.0.0.1:8502`; set `PORT` to override).
-- Run the offline suite: `python -m pytest tests/test_app.py tests/test_service_pytest.py -q`.
+- Run the test suite: `python -m pytest -q`.
 
 ## API
 
@@ -29,13 +29,13 @@ identity; the service assumes a trusted caller supplies them. Roles are `teen`,
 | `log_feedback` | `student_id`, `text` | Log feedback or a complaint |
 
 `GET /tools` publishes model-facing descriptions and argument schemas.
-`POST /reset` (local/test use) reloads source data and clears `actions_log.jsonl`.
-Errors use `forbidden` (not allowed), `not_found` (no accessible record),
+`POST /reset` reloads source data and clears `actions_log.jsonl`.
+Errors use `forbidden` (not allowed), `not_found` (nonexistent record),
 `invalid_request` (missing, malformed, or disallowed input), and
-`needs_clarification` (ambiguous request). Student-ID lookups return
-`forbidden` for unknown or inaccessible IDs for teens/parents; coaches receive
-`not_found` only for nonexistent IDs. Reschedule requests return the same
-`not_found` response for an inaccessible session and an unknown session ID.
+`needs_clarification` (ambiguous request). To prevent ID enumeration, teens and
+parents receive `forbidden` for both unknown and inaccessible `student_id` and
+`session_id` lookups; coaches receive `not_found` only for nonexistent IDs and
+`forbidden` for unassigned students.
 
 ## Data findings
 
@@ -56,13 +56,12 @@ Errors use `forbidden` (not allowed), `not_found` (no accessible record),
 - Parent/coach access requires matching links on both sides; teens access only
   themselves. Missing data is not inferred. Session timing is determined by
   start versus `meta.now`, not the stored status. Progress bounds are inclusive
-  and results are sorted earliest first. FAQ search requires meaningful
-  keyword matches; it returns no results instead of guessing.
+  and results are sorted earliest first. FAQ search weights question matches
+  above body matches and returns an empty list instead of guessing.
 - The winter break is inclusive (2026-12-30 through 2027-01-03). Rescheduling
   requires 12 hours' notice, at most three changes per student per calendar
   month, and no overlap with another non-cancelled session for that student or
   mentor. Teens may reschedule their own sessions; paused students may escalate.
-- Request `caller_id`/`role` represent trusted authenticated app context; this
-  take-home service does not authenticate callers itself. Actions are logged
-  locally and send no messages. Reschedules update in-memory state, so a restart
-  reloads the source data; no external calendar is connected.
+- Actions are logged locally to `actions_log.jsonl` and send no messages.
+  Reschedules update in-memory state, so a restart or `POST /reset` reloads the
+  source data.

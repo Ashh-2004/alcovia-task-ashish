@@ -28,6 +28,7 @@ COMMON_TOOL_ERRORS = (
 def tool_description(instructions):
     return instructions + COMMON_TOOL_ERRORS
 
+
 TOOLS = [
     {
         "name": "list_students",
@@ -376,10 +377,11 @@ def search_faqs(query, role):
     for faq in STATE["faqs"]:
         if faq["audience"] == "internal" and role != "coach":
             continue
-        searchable_text = " ".join(
-            (faq["question"], faq["answer"], faq["category"])
+        question_score = len(query_terms & (faq_terms(faq["question"]) - STOP_WORDS))
+        body_score = len(
+            query_terms & (faq_terms(f"{faq['answer']} {faq['category']}") - STOP_WORDS)
         )
-        score = len(query_terms & (faq_terms(searchable_text) - STOP_WORDS))
+        score = (question_score * 2) + body_score
         if score >= MIN_FAQ_SCORE:
             matches.append((score, faq))
 
@@ -402,6 +404,8 @@ def read_action_log():
     for line_number, line in enumerate(
         ACTION_LOG_PATH.read_text(encoding="utf-8").splitlines(), start=1
     ):
+        if not line.strip():
+            continue
         try:
             records.append(json.loads(line))
         except json.JSONDecodeError as error:
@@ -431,12 +435,13 @@ def validate_reschedule(session_id, new_datetime, caller_id, role):
         None,
     )
     if session is None:
-        return None, (404, error_response("not_found", "Session not found."))
+        if role == "coach":
+            return None, (404, error_response("not_found", "Session not found."))
+        return None, (403, error_response("forbidden", "You cannot access this session."))
 
     _, error = authorize(caller_id, role, session["student_id"])
     if error:
-        # Do not reveal whether a session ID exists to callers who cannot access it.
-        return None, (404, error_response("not_found", "Session not found."))
+        return None, (403, error_response("forbidden", "You cannot access this session."))
 
     now = datetime.fromisoformat(STATE["meta"]["now"]).astimezone(IST)
     start = datetime.fromisoformat(session["start"]).astimezone(IST)
@@ -497,10 +502,12 @@ def validate_reschedule(session_id, new_datetime, caller_id, role):
             or other_session["status"].casefold() == "cancelled"
         ):
             continue
-        if (
-            other_session["student_id"] != session["student_id"]
-            and other_session.get("mentor_id") != session.get("mentor_id")
-        ):
+        same_student = other_session["student_id"] == session["student_id"]
+        same_mentor = (
+            session.get("mentor_id") is not None
+            and other_session.get("mentor_id") == session.get("mentor_id")
+        )
+        if not same_student and not same_mentor:
             continue
         other_start = datetime.fromisoformat(other_session["start"]).astimezone(IST)
         other_end = other_start + timedelta(minutes=other_session["duration_min"])
