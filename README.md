@@ -5,7 +5,8 @@ records are synthetic and remain unchanged.
 
 ## Run and test
 
-- Start the service: `python app.py` (`http://127.0.0.1:8502`; set `PORT` to override).
+- Start the service (no external packages needed): `python app.py` (`http://127.0.0.1:8502`; set `PORT` to override).
+- Install test dependency (if `pytest` is not already installed): `pip install -r requirements.txt`.
 - Run the test suite: `python -m pytest -q`.
 
 ## API
